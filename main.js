@@ -64,7 +64,7 @@ let id=++version,[name,lat,lon]=p,i=places.findIndex(q=>q[1]===lat&&q[2]===lon)
 status.textContent='Loading '+name+'…'
 try{let d=i<0?await load(lat,lon,get,pixels):JSON.parse(new TextDecoder().decode(await get('./data/'+i+'.json')))
 if(id!==version)return
-locationName=name;selection=p;build(d);setCam(walk);restart()}catch(e){console.error(e);if(id===version)status.textContent='Map or terrain failed to load. '+e.message}}
+locationName=name;selection=p;build(d);setCam(walk);restore();restart()}catch(e){console.error(e);if(id===version)status.textContent='Map or terrain failed to load. '+e.message}}
 let timer,last=0
 $('form').onsubmit=e=>{e.preventDefault();clearTimeout(timer);let q=$('input').value.trim()
 timer=setTimeout(async()=>{try{
@@ -73,8 +73,8 @@ if(!p){last=Date.now();status.textContent='Searching…';let f=JSON.parse(new Te
 if(!f)throw Error('No result. Try a nearby address.')
 let a=f.properties;p=[[a.name||a.street,a.city,a.country].filter(Boolean).join(', '),...f.geometry.coordinates.reverse()];localStorage.setItem('place:'+q,JSON.stringify(p))}
 go(p)}catch(err){status.textContent=err.message}},Math.max(450,last+1500-Date.now()))}
-go(places[0])
-renderer.setAnimationLoop(t=>{animate(t);renderer.render(scene,camera)})
+ 
+renderer.setAnimationLoop(t=>{animate(t);renderer.render(scene,camera);capture?.()})
 let sim,serial=0,n=400,mode=0,level=7,source=[0,0]
 async function restart(previous){
 let id=++serial
@@ -146,3 +146,42 @@ let x=eye.x+Math.cos(yaw)*r-Math.sin(yaw)*f,z=eye.z-Math.cos(yaw)*f-Math.sin(yaw
 if(free(x,z))eye.set(x,0,z)
 camera.position.set(eye.x,elevation(eye.x,eye.z)+1.72,eye.z);camera.rotation.set(pitch,yaw,0,'YXZ')}
 if(sim&&probe&&!$('aside').hidden)$('aside').innerHTML='<small>EXTERIOR DEPTH &nbsp; ×</small><br><b>'+sim.data[4*sim.index(...probe)].toFixed(2)+' m</b><br>Nearest open cell · door location unknown'}
+let capture,saved
+$('#fold').onclick=()=>{$('#fold').textContent=$('section').classList.toggle('closed')?'+':'−'}
+for(let p of places.slice(0,6)){
+let b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{walk=false;source=[0,0];go(p)};$('nav').append(b)}
+function restore(){
+buttons('nav',places.findIndex(p=>p[0]===locationName))
+if(!saved)return
+let s=saved;saved=null
+mode=s.mode;source=s.source;level=s.level;hour=s.hour
+$('#hour').value=hour;$('#hour').oninput({target:$('#hour')})
+$('#level').value=level;$('#value').textContent=level.toFixed(1)+' m'
+buttons('#modes',mode);setCam(s.walk);fly=-2000
+camera.position.fromArray(s.position);controls.target.fromArray(s.target);eye.fromArray(s.eye);yaw=s.yaw;pitch=s.pitch
+}
+$('#share').onclick=async()=>{
+if(!selection)return
+let state={p:selection,mode,level,source,hour,walk,position:camera.position.toArray(),target:controls.target.toArray(),eye:eye.toArray(),yaw,pitch}
+let url=location.href.split('#')[0]+'#'+encodeURIComponent(JSON.stringify(state))
+history.replaceState(null,'',url)
+try{await navigator.clipboard.writeText(url);$('#share').textContent='Copied ✓';setTimeout(()=>$('#share').textContent='Share ↗',1800)}catch{prompt('Copy scene link',url)}}
+$('#record').onclick=()=>{
+if(capture)return
+try{
+let out=document.createElement('canvas');out.width=canvas.width;out.height=canvas.height
+let ctx=out.getContext('2d'),stream=out.captureStream(30),mimeType=['video/webm;codecs=vp8','video/mp4','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))
+let rec=new MediaRecorder(stream,{mimeType}),chunks=[],start=performance.now()
+rec.ondataavailable=e=>chunks.push(e.data)
+rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType}));a.download='flood-your-street.'+(rec.mimeType.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+rec.start()
+capture=()=>{ctx.drawImage(canvas,0,0,out.width,out.height);ctx.fillStyle='#091b2cee';ctx.fillRect(0,out.height-58,out.width,58);ctx.fillStyle='white';ctx.font='13px sans-serif'
+ctx.fillText('Flood Your Street  /  '+locationName+'  /  '+['Sea rise '+level+' m','Cloudburst','Breach'][mode],10,out.height-38,out.width-20)
+ctx.fillText('Illustration, not a flood forecast. Ignores drains, sea walls, and tides.',10,out.height-22,out.width-20)
+ctx.fillText('© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles · AWS Terrain Tiles',10,out.height-7,out.width-20)
+$('#record').textContent=Math.ceil(10-(performance.now()-start)/1000)+'s'}
+setTimeout(()=>{capture=null;rec.stop();$('#record').textContent='Record'},10000)
+}catch{status.textContent='Recording unavailable in this browser.'}}
+try{let s=JSON.parse(decodeURIComponent(location.hash.slice(1)))
+if(typeof s.p[0]==='string'&&Math.abs(s.p[1])<85&&Math.abs(s.p[2])<=180&&[0,1,2].includes(s.mode)&&typeof s.walk==='boolean'&&[s.position,s.eye,s.target,s.source].every(a=>Array.isArray(a)&&a.every(Number.isFinite))&&[s.level,s.hour,s.yaw,s.pitch].every(Number.isFinite)&&s.level>=0&&s.level<=10)saved=s}catch{}
+go(saved?.p||places[0])
