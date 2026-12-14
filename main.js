@@ -1,3 +1,4 @@
+import {flow} from "./flow.js"
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -5,7 +6,7 @@ import {places,load} from './data.js'
 const $=s=>document.querySelector(s),status=$('#status'),renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}),canvas=renderer.domElement
 document.body.prepend(canvas)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(52,1,.4,4000),controls=new OrbitControls(camera,canvas)
-camera.position.set(130,260,430);controls.target.set(0,30,0);controls.maxPolarAngle=1.53;controls.maxDistance=900;controls.enableDamping=true
+camera.position.set(-385,285,295);controls.target.set(0,30,0);controls.maxPolarAngle=1.53;controls.maxDistance=900;controls.enableDamping=true
 scene.background=new T.Color(0xffdfbf)
 scene.fog=new T.FogExp2(0xf9dbc8,.00092)
 let sun=new T.DirectionalLight(0xffdda0,2.4),sky=new T.HemisphereLight(0xfffafa,0x8f9bb3,1.65)
@@ -53,7 +54,7 @@ let id=++version,[name,lat,lon]=p,i=places.findIndex(q=>q[1]===lat&&q[2]===lon)
 status.textContent='Loading '+name+'…'
 try{let d=i<0?await load(lat,lon,get,pixels):JSON.parse(new TextDecoder().decode(await get('./data/'+i+'.json')))
 if(id!==version)return
-locationName=name;selection=p;build(d)}catch(e){console.error(e);if(id===version)status.textContent='Map or terrain failed to load. '+e.message}}
+locationName=name;selection=p;build(d);camera.position.y=grid[5100]+285;controls.target.y=grid[5100]+30;restart()}catch(e){console.error(e);if(id===version)status.textContent='Map or terrain failed to load. '+e.message}}
 let timer,last=0
 $('form').onsubmit=e=>{e.preventDefault();clearTimeout(timer);let q=$('input').value.trim()
 timer=setTimeout(async()=>{try{
@@ -63,4 +64,14 @@ if(!f)throw Error('No result. Try a nearby address.')
 let a=f.properties;p=[[a.name||a.street,a.city,a.country].filter(Boolean).join(', '),...f.geometry.coordinates.reverse()];localStorage.setItem('place:'+q,JSON.stringify(p))}
 go(p)}catch(err){status.textContent=err.message}},Math.max(450,last+1500-Date.now()))}
 go(places[0])
-renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera)})
+renderer.setAnimationLoop(t=>{sim?.tick(t*.001);controls.update();renderer.render(scene,camera)})
+let sim,serial=0,n=400,mode=0,level=7,source=[0,0]
+async function restart(previous){
+let id=++serial
+sim?.dispose();sim=null
+try{
+let next=await flow({world,info,elevation,raster,path,n,mode,level,source,previous})
+if(id!==serial)return next.dispose()
+sim=next;console.log(sim.name,n)
+}catch(e){console.error(e);status.textContent='Water simulation unavailable • '+e.message}}
+window.stats=()=>[sim?.name,sim?.n,sim?.steps,sim?.data.filter((v,i)=>i%4===0&&v>.02).length]
