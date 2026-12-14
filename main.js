@@ -45,7 +45,9 @@ let col=new T.Color(height===6||height===10?0x9eb2be:0xd4c5b4),colors=new Float3
 for(let i=0;i<colors.length;i+=3)col.toArray(colors,i)
 g.setAttribute('color',new T.BufferAttribute(colors,3));gs.push(g);count+=colors.length/9;spans.push(count)}
 if(gs.length)blocks=mesh(mergeGeometries(gs),new T.MeshStandardMaterial({vertexColors:true}))
-status.textContent=locationName+' · '+(gs.length?gs.length+' building parts · Heights inferred or unverified':'No mapped buildings here')
+$('h1').textContent=locationName
+status.textContent=gs.length?'Cool tint · likely default height   /   Other heights unverified':'No mapped buildings here'
+$('aside').hidden=true
 }
 async function get(url){let r=await fetch(url);if(!r.ok)throw Error('Data unavailable • '+new URL(url,location.href).hostname);return new Uint8Array(await r.arrayBuffer())}
 async function pixels(b){let img=await createImageBitmap(new Blob([b]),{colorSpaceConversion:'none'}),ctx=raster(256);ctx.resetTransform();ctx.drawImage(img,0,0);return ctx.getImageData(0,0,256,256).data}
@@ -54,7 +56,7 @@ let id=++version,[name,lat,lon]=p,i=places.findIndex(q=>q[1]===lat&&q[2]===lon)
 status.textContent='Loading '+name+'…'
 try{let d=i<0?await load(lat,lon,get,pixels):JSON.parse(new TextDecoder().decode(await get('./data/'+i+'.json')))
 if(id!==version)return
-locationName=name;selection=p;build(d);camera.position.y=grid[5100]+285;controls.target.y=grid[5100]+30;restart()}catch(e){console.error(e);if(id===version)status.textContent='Map or terrain failed to load. '+e.message}}
+locationName=name;selection=p;build(d);setCam(walk);restart()}catch(e){console.error(e);if(id===version)status.textContent='Map or terrain failed to load. '+e.message}}
 let timer,last=0
 $('form').onsubmit=e=>{e.preventDefault();clearTimeout(timer);let q=$('input').value.trim()
 timer=setTimeout(async()=>{try{
@@ -64,7 +66,7 @@ if(!f)throw Error('No result. Try a nearby address.')
 let a=f.properties;p=[[a.name||a.street,a.city,a.country].filter(Boolean).join(', '),...f.geometry.coordinates.reverse()];localStorage.setItem('place:'+q,JSON.stringify(p))}
 go(p)}catch(err){status.textContent=err.message}},Math.max(450,last+1500-Date.now()))}
 go(places[0])
-renderer.setAnimationLoop(t=>{sim?.tick(t*.001);controls.update();renderer.render(scene,camera)})
+renderer.setAnimationLoop(t=>{animate(t);renderer.render(scene,camera)})
 let sim,serial=0,n=400,mode=0,level=7,source=[0,0]
 async function restart(previous){
 let id=++serial
@@ -72,6 +74,66 @@ sim?.dispose();sim=null
 try{
 let next=await flow({world,info,elevation,raster,path,n,mode,level,source,previous})
 if(id!==serial)return next.dispose()
-sim=next;console.log(sim.name,n)
+sim=next;$('#readout').textContent='800 M × 800 M   /   '+n+'²   /   '+sim.name
+hint()
 }catch(e){console.error(e);status.textContent='Water simulation unavailable • '+e.message}}
 window.stats=()=>[sim?.name,sim?.n,sim?.steps,sim?.data.filter((v,i)=>i%4===0&&v>.02).length]
+let walk=false,paused=false,keys={},lastTime=0,fly=0,drag,probe
+let eye=new T.Vector3(),yaw=0,pitch=0
+function buttons(id,i){[...$(id).children].forEach((b,k)=>b.classList.toggle('active',k===i))}
+function hint(){
+$('#sea').hidden=mode!==0
+$('#hint').textContent=[level<=Math.min(...grid)?'Terrain above selected level. Try a cloudburst.':'Water enters at low edges and mapped water.', 'Accelerated rainfall · 4 mm per simulated second.', 'Tap the map to move the water source.'][mode]+(walk?' Drag to look. WASD or tap to move.':' Tap a building for depth.')}
+function free(x,z){return sim&&Math.max(Math.abs(x),Math.abs(z))<396&&sim.data[sim.index(x,z)*4+3]<9e5}
+function near(x,z){
+if(free(x,z))return [x,z]
+for(let r=2;r<390;r+=2)for(let a=0;a<6.28;a+=.18)if(free(x+r*Math.cos(a),z+r*Math.sin(a)))return [x+r*Math.cos(a),z+r*Math.sin(a)]
+return [x,z]}
+function setCam(v){
+walk=v;controls.enabled=!v;buttons('#cams',+walk);hint()
+if(walk){
+let pts=info.roads.filter(r=>!['path','track'].includes(r[0])).flatMap(r=>r[1]).sort((a,b)=>Math.hypot(...a)-Math.hypot(...b))
+let [x,z]=pts.find(p=>free(...p))||near(0,0);eye.set(x,0,z);yaw=pitch=0
+}else{controls.target.set(0,grid[5100]+28,0);camera.position.set(-385,grid[5100]+285,295);fly=performance.now();controls.autoRotate=true;controls.autoRotateSpeed=.55}}
+$('#cams').onclick=e=>{if(info&&e.target.matches('button'))setCam(e.target.textContent==='Walk')}
+$('#modes').onclick=e=>{if(!info||!e.target.matches('button'))return
+mode=[...$('#modes').children].indexOf(e.target);buttons('#modes',mode);source=near(0,0);hint();restart()}
+let delay
+$('#level').oninput=e=>{level=+e.target.value;$('#value').textContent=level.toFixed(1)+' m';clearTimeout(delay);delay=setTimeout(()=>{if(info)restart()},120)}
+$('#reset').onclick=()=>{if(info)restart()}
+$('#pause').onclick=()=>{$('#pause').textContent=(paused=!paused)?'▶':'Ⅱ'}
+onkeydown=e=>{if(e.target===document.body)keys[e.key.toLowerCase()]=true}
+onkeyup=e=>keys[e.key.toLowerCase()]=false
+onblur=()=>keys={}
+canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,yaw,pitch];canvas.setPointerCapture(e.pointerId)})
+canvas.addEventListener('pointermove',e=>{if(walk&&drag){yaw=drag[2]-(e.clientX-drag[0])*.005;pitch=T.MathUtils.clamp(drag[3]-(e.clientY-drag[1])*.005,-1.3,1.3)}})
+let ray=new T.Raycaster()
+canvas.addEventListener('pointerup',e=>{
+let start=drag;drag=null
+if(!start||!sim||Math.hypot(start[0]-e.clientX,start[1]-e.clientY)>5)return
+ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera)
+let hit=ray.intersectObjects(blocks?[ground,blocks]:[ground])[0];if(!hit)return
+let {x,z}=hit.point
+if(mode===2){source=near(x,z);restart()}
+if(hit.object===blocks){
+let i=spans.findIndex(v=>v>hit.faceIndex),ring=info.buildings[i][2][0],best=Infinity
+for(let j=1;j<ring.length;j++){
+let [a,b]=ring[j-1],dx=ring[j][0]-a,dz=ring[j][1]-b,t=T.MathUtils.clamp(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1),0,1)
+let u=a+t*dx,v=b+t*dz,d=Math.hypot(x-u,z-v);if(d<best){best=d;probe=near(u,v)}}
+$('aside').hidden=false
+}else if(walk&&free(x,z))eye.set(x,0,z)
+})
+$('aside').onclick=()=>$('aside').hidden=true
+function animate(t){
+let dt=Math.min(.05,(t-lastTime)/1000);lastTime=t
+if(!paused)sim?.tick(t*.001)
+if(!info)return
+if(!walk){
+if(t-fly<1100)camera.position.copy(controls.target).addScaledVector(new T.Vector3(-385,257,295),1+.57*(1-(t-fly)/1100)**3)
+controls.update(dt)}
+else{
+let f=((keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0))*dt*9,r=((keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0))*dt*9
+let x=eye.x+Math.cos(yaw)*r-Math.sin(yaw)*f,z=eye.z-Math.cos(yaw)*f-Math.sin(yaw)*r
+if(free(x,z))eye.set(x,0,z)
+camera.position.set(eye.x,elevation(eye.x,eye.z)+1.72,eye.z);camera.rotation.set(pitch,yaw,0,'YXZ')}
+if(sim&&probe&&!$('aside').hidden)$('aside').innerHTML='<small>EXTERIOR DEPTH &nbsp; ×</small><br><b>'+sim.data[4*sim.index(...probe)].toFixed(2)+' m</b><br>Nearest open cell · door location unknown'}
