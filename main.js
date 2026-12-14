@@ -1,14 +1,16 @@
-import { facade, atmosphere, traffic } from "./effects.js";
+import { rooftops, streets, facade, atmosphere, traffic } from "./effects.js";
 import { flow } from "./flow.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { places, load } from "./data.js";
+const film =
+  import.meta.env.DEV && new URLSearchParams(location.search).has("film");
 const $ = (s) => document.querySelector(s),
   status = $("#status"),
   renderer = new T.WebGLRenderer({
-    antialias: false,
-    preserveDrawingBuffer: false,
+    antialias: film,
+    preserveDrawingBuffer: film,
   }),
   canvas = renderer.domElement;
 document.body.prepend(canvas);
@@ -108,24 +110,39 @@ function build(d) {
     low = sorted[505] - 15,
     high = sorted[9690] + 20;
   grid = grid.map((h) => T.MathUtils.clamp(h, low, high));
-  let ctx = raster(2048);
-  ctx.fillStyle = "#989787";
+  let ctx = raster(film ? 4096 : 2048);
+  ctx.fillStyle = "#918e86";
   ctx.fillRect(-400, -400, 800, 800);
-  for (let [type, line] of d.roads) {
-    path(ctx, [line]);
-    ctx.strokeStyle = "#51585e";
-    ctx.lineWidth = ["path", "track"].includes(type)
-      ? 2
-      : type === "minor"
-        ? 6
-        : 10;
-    ctx.stroke();
-    if (ctx.lineWidth > 6) {
-      ctx.lineWidth = 0.32;
-      ctx.strokeStyle = "#ffe6ac";
+  ctx.lineJoin = "round";
+  for (let pass = 0; pass < 3; pass++)
+    for (let [type, line] of d.roads) {
+      let walk = ["path", "track"].includes(type),
+        width = walk ? 1.9 : type === "minor" ? 8 : 11;
+      if (pass === 2 && walk) continue;
+      path(ctx, [line]);
+      ctx.lineWidth = pass === 0 ? width + 1.25 : pass === 1 ? width : 0.185;
+      ctx.strokeStyle =
+        pass === 0
+          ? "#c8bfb3"
+          : pass === 1
+            ? walk
+              ? "#a49f98"
+              : "#393e44"
+            : type === "minor"
+              ? "#f5f0d7"
+              : "#edb44f";
+      ctx.setLineDash(pass === 2 ? [3, 4] : []);
       ctx.stroke();
     }
+  ctx.setLineDash([]);
+  let pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    let r = (Math.random() - 0.5) * 20;
+    pixels.data[i] += r;
+    pixels.data[i + 1] += r;
+    pixels.data[i + 2] += r;
   }
+  ctx.putImageData(pixels, 0, 0);
   for (let r of d.water) {
     path(ctx, r);
     ctx.fillStyle = "#236580";
@@ -164,6 +181,17 @@ function build(d) {
       colors = new Float32Array(g.attributes.position.count * 3);
     for (let i = 0; i < colors.length; i += 3) col.toArray(colors, i);
     g.setAttribute("color", new T.BufferAttribute(colors, 3));
+    let meta = new Float32Array(colors.length);
+    let seed =
+      Math.abs(
+        Math.sin(rings[0][0][0] * 18.27 + rings[0][0][1] * 7.23) * 721.1,
+      ) % 1;
+    for (let i = 0; i < colors.length; i += 3) {
+      meta[i] = base;
+      meta[i + 1] = top;
+      meta[i + 2] = seed;
+    }
+    g.setAttribute("parcel", new T.BufferAttribute(meta, 3));
     gs.push(g);
     count += colors.length / 9;
     spans.push(count);
@@ -172,6 +200,8 @@ function build(d) {
   if (blocks) blocks.castShadow = blocks.receiveShadow = true;
   ground.receiveShadow = true;
   light(hour);
+  streets(world, d, elevation);
+  rooftops(world, d, elevation);
   floats = traffic(world, d, elevation);
   $("h1").textContent = locationName;
   status.textContent = gs.length
@@ -297,11 +327,21 @@ $("form").onsubmit = (e) => {
   );
 };
 
-renderer.setAnimationLoop((t) => {
-  animate(t);
+function draw(plane) {
+  sim?.reflect(renderer, scene, camera, ground, sun, plane);
   renderer.render(scene, camera);
-  capture?.();
-});
+}
+if (!film)
+  renderer.setAnimationLoop((t) => {
+    if (screenBox.open) {
+      interval = t;
+      frames = 0;
+      return;
+    }
+    animate(t);
+    draw(mode === 0 ? level : grid?.[5100] || 0);
+    capture?.();
+  });
 let sim,
   serial = 0,
   n = innerWidth < 700 ? 256 : 400,
@@ -326,6 +366,7 @@ async function restart(previous) {
       level,
       source,
       previous,
+      film,
     });
     if (id !== serial) return next.dispose();
     sim = next;
@@ -400,7 +441,7 @@ function setCam(v) {
     yaw = pitch = 0;
   } else {
     controls.target.set(0, grid[5100] + 28, 0);
-    camera.position.set(-385, grid[5100] + 285, 295);
+    camera.position.set(-351, grid[5100] + 124, 295);
     fly = performance.now();
     controls.autoRotate = true;
     controls.autoRotateSpeed = 0.55;
@@ -510,7 +551,7 @@ function animate(t) {
     if (t - interval > 2200) {
       let fps = (frames * 1000) / (t - interval);
       frames = 0;
-      let target = innerWidth < 700 ? 27 : 50;
+      let target = innerWidth < 700 || n <= 256 ? 27 : 50;
       if (interval && fps < target && n > 160) {
         n = n === 400 ? 256 : 160;
         quality *= 0.85;
@@ -530,8 +571,8 @@ function animate(t) {
       camera.position
         .copy(controls.target)
         .addScaledVector(
-          new T.Vector3(-385, 257, 295),
-          1 + 0.57 * (1 - (t - fly) / 1100) ** 3,
+          new T.Vector3(-351, 96, 295),
+          1 + 0.44 * (1 - (t - fly) / 1100) ** 3,
         );
     controls.update(dt);
   } else {
@@ -714,3 +755,97 @@ try {
     saved = s;
 } catch {}
 go(saved?.p || places[0]);
+if (film) {
+  const out = document.createElement("canvas"),
+    ctx = out.getContext("2d");
+  out.width = innerWidth;
+  out.height = innerHeight;
+  const glow = document.createElement("canvas"),
+    soft = glow.getContext("2d");
+  glow.width = out.width / 5;
+  glow.height = out.height / 5;
+  window.shot = async (frame, count = 19, pose) => {
+    let u = frame / 299,
+      t = frame / 30,
+      h = 3.6 + 6.4 * Math.min(1, u * 1.72);
+    await sim.tick(t, hour, count, h);
+    floats(sim, 0, t, 1 / 30);
+    let [x, y, z, a, b, c, fov] = pose || [
+      69 - 22 * u + 1.35 * Math.sin(u * Math.PI),
+      42 * Math.pow(1 - u, 2.6) + h + 1.38,
+      210 - 101 * u,
+      29,
+      6.5 + u * 11,
+      -65,
+      57,
+    ];
+    camera.position.set(x, y, z);
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    camera.lookAt(a, b, c);
+    draw(h);
+    const w = out.width,
+      H = out.height;
+    ctx.save();
+    ctx.drawImage(canvas, 0, 0);
+    soft.filter = "brightness(1.1) contrast(1.7) blur(3px)";
+    soft.drawImage(canvas, 0, 0, glow.width, glow.height);
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha = 0.135;
+    ctx.drawImage(glow, 0, 0, w, H);
+    ctx.restore();
+    let vignette = ctx.createRadialGradient(
+      w * 0.5,
+      H * 0.48,
+      w * 0.155,
+      w * 0.5,
+      H * 0.5,
+      w * 0.61,
+    );
+    vignette.addColorStop(0, "#00000000");
+    vignette.addColorStop(1, "#04122085");
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, w, H);
+    ctx.save();
+    ctx.scale(w / 1920, w / 1920);
+    ctx.fillStyle = "#050f18";
+    ctx.fillRect(0, 0, 1920, 56);
+    ctx.fillRect(0, 1024, 1920, 56);
+    ctx.font = "600 18px Arial";
+    ctx.fillStyle = "#eaf1f2";
+    ctx.letterSpacing = "3px";
+    ctx.fillText("LOWER MANHATTAN   /   FLOOD YOUR STREET", 38, 35);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#a9dedc";
+    ctx.fillText("SIMULATION    +" + h.toFixed(1) + " M", 1882, 35);
+    ctx.font = "18px Arial";
+    ctx.letterSpacing = "0px";
+    ctx.fillStyle = "#cad3d9";
+    ctx.fillText(
+      "© OpenStreetMap contributors  ·  OpenFreeMap  ·  OpenMapTiles  ·  AWS Terrain Tiles",
+      1882,
+      1058,
+    );
+    ctx.textAlign = "left";
+    ctx.fillText(
+      "Illustration, not a flood forecast. Ignores drains, sea walls, and tides.",
+      38,
+      1058,
+    );
+    ctx.restore();
+    return out.toDataURL("image/jpeg", 0.97).split(",")[1];
+  };
+}
+const screenBox = $("#screen"),
+  movie = $("#screen video");
+$("#cinema").onclick = () => {
+  movie.src = "./Lower-Manhattan.mp4";
+  screenBox.showModal();
+  movie.play().catch(() => {});
+};
+$("#closeFilm").onclick = () => screenBox.close();
+screenBox.onclose = () => {
+  movie.pause();
+  movie.removeAttribute("src");
+  movie.load();
+};

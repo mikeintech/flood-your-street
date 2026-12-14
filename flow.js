@@ -1,3 +1,4 @@
+import { reflection, vertex, fragment } from "./reflection.js";
 import * as T from "three";
 import { solver } from "./solver.js";
 export async function flow({
@@ -11,6 +12,7 @@ export async function flow({
   level,
   source,
   previous,
+  film,
 }) {
   let mask = raster(n);
   mask.fillStyle = "#fff";
@@ -72,12 +74,12 @@ export async function flow({
   }
   for (let k = 0; k < queue.length; k++) {
     let i = queue[k];
-    data[4 * i] = Math.max(0, level - 2 - data[4 * i + 3]);
+    data[4 * i] = Math.max(0, (film ? 0 : level - 2) - data[4 * i + 3]);
     for (let j of [i - 1, i + 1, i - n, i + n])
       if (
         !seen[j] &&
         Math.abs((i % n) - (j % n)) <= 1 &&
-        data[4 * j + 3] < level - 2
+        data[4 * j + 3] < (film ? 0 : level - 2)
       ) {
         seen[j] = 1;
         queue.push(j);
@@ -92,10 +94,12 @@ export async function flow({
   );
   let tex = new T.DataTexture(data, n, n, T.RGBAFormat, T.FloatType);
   tex.needsUpdate = true;
+  let mirror = reflection();
   let mat = new T.ShaderMaterial({
-    transparent: true,
+    transparent: false,
     side: T.DoubleSide,
     uniforms: {
+      ...mirror.uniforms,
       field: { value: tex },
       time: { value: 0 },
       lightFactor: { value: 1 },
@@ -103,29 +107,8 @@ export async function flow({
       res: { value: n },
       road: { value: world.children[0].material.map },
     },
-    vertexShader: `uniform sampler2D field; varying vec2 st; varying float speed;varying float depth;varying vec3 point;
-void main(){vec4 q=texture2D(field,vec2(uv.x,1.-uv.y));st=uv;depth=q.x;speed=length(q.yz)/max(.01,q.x);point=position+vec3(0.,depth+.06,0.);gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);}`,
-    fragmentShader: `uniform float time,rain,res,lightFactor;uniform sampler2D field,road;
-varying float depth,speed;varying vec2 st;varying vec3 point;
-void main(){
-if(depth<.012)discard;
-vec2 p=point.xz;
-vec2 swell=p+vec2(sin(p.y*.23+time),cos(p.x*.17-time))*.9;
-float wave=.43*sin(dot(swell,vec2(.38,.71))+time*1.3)+.35*sin(dot(swell,vec2(.15,1.46))-time*1.9)+.22*cos(dot(swell,vec2(.56,2.62))+time*2.7);
-wave+=rain*sin(length(fract(swell*.34)-.5)*32.-time*9.)*.58;
-vec3 view=normalize(cameraPosition-point);
-vec3 n=normalize(vec3(.045*wave,1.,.04*sin(wave*3.+swell.y)));
-float fresnel=pow(1.-max(.0,dot(n,view)),3.);
-vec3 reflection=mix(vec3(.49,.77,.91),vec3(1.,.76,.55),smoothstep(.18,.7,fresnel));
-vec3 bed=pow(texture2D(road,st+.0014*vec2(wave,sin(wave))).rgb,vec3(.4545));
-vec3 water=mix(vec3(.10,.62,.64),vec3(.012,.235,.355),smoothstep(.2,4.8,depth));
-water=mix(bed,water,1.-.88*exp(-1.2*depth));
-water=mix(water,reflection,.12+.68*fresnel+.022*wave);
-float shine=pow(max(dot(reflect(-view,n),normalize(vec3(-.9,.43,.31))),0.),100.);
-vec2 uv=vec2(st.x,1.-st.y);
-float wall=step(900000.,max(texture2D(field,uv+vec2(1./res,0.)).w,texture2D(field,uv+vec2(0.,1./res)).w));
-float foam=clamp(((.36-.36*smoothstep(.02,.18,depth))+.7*wall)*min(speed*.32,1.)*(.58+.42*wave),0.,1.);
-gl_FragColor=vec4(lightFactor*mix(water+vec3(1.,.85,.65)*shine,vec3(.91,.99,1.),foam),.94);}`,
+    vertexShader: vertex,
+    fragmentShader: fragment,
   });
   let surface = new T.Mesh(geo, mat);
   surface.frustumCulled = false;
@@ -151,7 +134,10 @@ gl_FragColor=vec4(lightFactor*mix(water+vec3(1.,.85,.65)*shine,vec3(.91,.99,1.),
     get steps() {
       return steps;
     },
-    async tick(t, hour) {
+    reflect(renderer, scene, camera, ground, sun, plane) {
+      mirror.draw(renderer, scene, camera, surface, ground, sun, plane, film);
+    },
+    async tick(t, hour, amount, seaLevel) {
       mat.uniforms.lightFactor.value =
         0.25 +
         0.75 *
@@ -164,6 +150,8 @@ gl_FragColor=vec4(lightFactor*mix(water+vec3(1.,.85,.65)*shine,vec3(.91,.99,1.),
       busy = true;
       try {
         let count = engine.name === "WebGPU" ? 8 : 4;
+        if (amount) count = amount;
+        if (seaLevel != null) args[2] = seaLevel;
         await engine.step(count, args);
         steps += count;
         tex.needsUpdate = true;
@@ -178,6 +166,7 @@ gl_FragColor=vec4(lightFactor*mix(water+vec3(1.,.85,.65)*shine,vec3(.91,.99,1.),
       geo.dispose();
       mat.dispose();
       tex.dispose();
+      mirror.dispose();
       if (!busy) engine.dispose();
     },
   };
