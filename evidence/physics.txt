@@ -1,0 +1,10 @@
+[vite] connecting...
+[vite] connected.
+[vite] connecting...
+[vite] connected.
+{"backend":"WebGPU","test":"lake","steps":10000,"driftPercent":0,"max":0,"pass":true}
+{"backend":"WebGPU","test":"mass","steps":10000,"driftPercent":0.00007038132660008856,"pass":true}
+{"backend":"WebGPU","test":"dam","steps":3000,"driftPercent":0.00013992850231847598,"MAE":0.00622140921969685,"pass":true}
+{"backend":"WebGL2","test":"lake","steps":10000,"driftPercent":0,"max":0,"pass":true}
+{"backend":"WebGL2","test":"mass","steps":10000,"driftPercent":0.00006582800695653646,"pass":true}
+{"backend":"WebGL2","test":"dam","steps":3000,"driftPercent":0.00013913773335705315,"MAE":0.006221402952097504,"pass":true}

@@ -1,16 +1,15 @@
 {
   "name": "flood",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "An illustrated street-scale shallow-water simulation with real map tiles",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node verify.js",
     "build": "vite build --base=./",
-    "dev": "vite"
+    "dev": "vite",
+    "bench": "node benchmark.js"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
   "dependencies": {
     "@mapbox/vector-tile": "^3.0.0",
     "pbf": "^5.2.1",

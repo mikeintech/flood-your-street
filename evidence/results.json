@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Lower Manhattan",
+    "firstStepsMs": 681,
+    "fps": 60.3,
+    "stats": [
+      "WebGPU",
+      256,
+      2168,
+      34394
+    ],
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version)"
+  },
+  {
+    "name": "Miami Beach",
+    "firstStepsMs": 373,
+    "fps": 60.3,
+    "stats": [
+      "WebGPU",
+      400,
+      3040,
+      118175
+    ],
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version)"
+  },
+  {
+    "name": "Lombard Street",
+    "firstStepsMs": 965,
+    "fps": 60.2,
+    "stats": [
+      "WebGPU",
+      256,
+      2232,
+      31977
+    ],
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version)"
+  },
+  {
+    "name": "Tower Bridge",
+    "firstStepsMs": 368,
+    "fps": 60.2,
+    "stats": [
+      "WebGPU",
+      400,
+      3040,
+      104446
+    ],
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version)"
+  },
+  {
+    "name": "Iowa farmland",
+    "firstStepsMs": 183,
+    "fps": 60.2,
+    "stats": [
+      "WebGPU",
+      400,
+      3040,
+      159990
+    ],
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version)"
+  },
+  {
+    "name": "phone",
+    "firstStepsMs": 404,
+    "fps": 60.1,
+    "stats": [
+      "WebGPU",
+      256,
+      3040,
+      34418
+    ],
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version)"
+  }
+]
