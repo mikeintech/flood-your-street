@@ -232,25 +232,61 @@ $("form").onsubmit = (e) => {
       try {
         let p =
           places.find((p) => p[0].toLowerCase() === q.toLowerCase()) ||
-          JSON.parse(localStorage.getItem("place:" + q));
+          JSON.parse(localStorage.getItem("place2:" + q));
         if (!p) {
           last = Date.now();
           status.textContent = "Searching…";
-          let f = JSON.parse(
+          let number = q.match(/^([0-9]+[a-z]?)\s+/i)?.[1];
+          let ordinals = [
+            "first",
+            "second",
+            "third",
+            "fourth",
+            "fifth",
+            "sixth",
+            "seventh",
+            "eighth",
+            "ninth",
+            "tenth",
+          ];
+          let query = number
+            ? q.replace(
+                /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?=\s+(?:avenue|street|ave|st)\b)/gi,
+                (word) => {
+                  let n = ordinals.indexOf(word.toLowerCase()) + 1;
+                  return n + (["", "st", "nd", "rd"][n] || "th");
+                },
+              )
+            : q;
+          let matches = JSON.parse(
             new TextDecoder().decode(
               await get(
-                "https://photon.komoot.io/api/?limit=1&q=" +
-                  encodeURIComponent(q),
+                "https://photon.komoot.io/api/?limit=5&q=" +
+                  encodeURIComponent(query),
               ),
             ),
-          ).features[0];
+          ).features;
+          let f = number
+            ? matches.find(
+                ({ properties: a }) =>
+                  a.housenumber?.toLowerCase() === number.toLowerCase(),
+              )
+            : matches[0];
+          if (number && !f)
+            throw Error("No matching house number. Try a landmark or street.");
           if (!f) throw Error("No result. Try a nearby address.");
           let a = f.properties;
           p = [
-            [a.name || a.street, a.city, a.country].filter(Boolean).join(", "),
+            [
+              a.name || [a.housenumber, a.street].filter(Boolean).join(" "),
+              a.city,
+              a.country,
+            ]
+              .filter(Boolean)
+              .join(", "),
             ...f.geometry.coordinates.reverse(),
           ];
-          localStorage.setItem("place:" + q, JSON.stringify(p));
+          localStorage.setItem("place2:" + q, JSON.stringify(p));
         }
         go(p);
       } catch (err) {

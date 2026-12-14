@@ -12,7 +12,9 @@ try {
     if (["warning", "error"].includes(m.type()))
       console.log(m.text().slice(0, 1500));
   });
-  await page.goto((process.env.URL || "http://localhost:5173/") + (process.env.HASH || ""));
+  await page.goto(
+    (process.env.URL || "http://localhost:5173/") + (process.env.HASH || ""),
+  );
   await page.waitForTimeout(1900);
   console.log(
     await page.locator("#status").innerText(),
@@ -31,7 +33,10 @@ try {
     await page.fill("form input", process.env.SEARCH);
     await page.press("form input", "Enter");
     await page.waitForTimeout(6500);
-    console.log(await page.locator("#status").innerText());
+    console.log(
+      await page.locator("h1").innerText(),
+      await page.locator("#status").innerText(),
+    );
   }
 } finally {
   await browser.close();
