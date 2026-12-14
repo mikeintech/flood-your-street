@@ -1,3 +1,4 @@
+import {facade,atmosphere,traffic} from './effects.js'
 import {flow} from "./flow.js"
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -13,6 +14,9 @@ let sun=new T.DirectionalLight(0xffdda0,2.4),sky=new T.HemisphereLight(0xfffafa,
 sun.position.set(-500,450,100);scene.add(sun,sky)
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
 onresize=resize;resize()
+let floats,hour=17
+let light=atmosphere(scene,renderer,sun,sky);light(hour)
+$('#hour').oninput=e=>{hour=+e.target.value;light(hour);$('#clock').textContent=hour+':00'}
 let world,ground,blocks,grid,info,locationName,selection,version=0
 function elevation(x,z){
 let a=T.MathUtils.clamp((x+400)/8,0,99.999),b=T.MathUtils.clamp((z+400)/8,0,99.999),i=Math.floor(a)+101*Math.floor(b),u=a%1,v=b%1
@@ -32,6 +36,8 @@ grid=grid.map(h=>T.MathUtils.clamp(h,low,high))
 let ctx=raster(2048);ctx.fillStyle='#989787';ctx.fillRect(-400,-400,800,800)
 for(let [type,line] of d.roads){path(ctx,[line]);ctx.strokeStyle='#51585e';ctx.lineWidth=['path','track'].includes(type)?2:type==='minor'?6:10;ctx.stroke();if(ctx.lineWidth>6){ctx.lineWidth=.32;ctx.strokeStyle='#ffe6ac';ctx.stroke()}}
 for(let r of d.water){path(ctx,r);ctx.fillStyle='#236580';ctx.fill('evenodd')}
+ctx.shadowBlur=12;ctx.shadowColor='#15212b';ctx.fillStyle='#172531'
+for(let [,min,r] of d.buildings)if(!min){path(ctx,r);ctx.fill('evenodd')}
 let map=new T.CanvasTexture(ctx.canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
 let geo=new T.PlaneGeometry(800,800,100,100).rotateX(-Math.PI/2)
 grid.forEach((h,i)=>geo.attributes.position.setY(i,h));geo.computeVertexNormals()
@@ -44,7 +50,9 @@ let g=new T.ExtrudeGeometry(s,{depth:top-base,bevelEnabled:false}).rotateX(-Math
 let col=new T.Color(height===6||height===10?0x9eb2be:0xd4c5b4),colors=new Float32Array(g.attributes.position.count*3)
 for(let i=0;i<colors.length;i+=3)col.toArray(colors,i)
 g.setAttribute('color',new T.BufferAttribute(colors,3));gs.push(g);count+=colors.length/9;spans.push(count)}
-if(gs.length)blocks=mesh(mergeGeometries(gs),new T.MeshStandardMaterial({vertexColors:true}))
+if(gs.length)blocks=mesh(mergeGeometries(gs),facade())
+if(blocks)blocks.castShadow=blocks.receiveShadow=true
+ground.receiveShadow=true;light(hour);floats=traffic(world,d,elevation)
 $('h1').textContent=locationName
 status.textContent=gs.length?'Cool tint · likely default height   /   Other heights unverified':'No mapped buildings here'
 $('aside').hidden=true
@@ -128,6 +136,7 @@ function animate(t){
 let dt=Math.min(.05,(t-lastTime)/1000);lastTime=t
 if(!paused)sim?.tick(t*.001)
 if(!info)return
+if(!paused)floats?.(sim,mode,t/1000,dt)
 if(!walk){
 if(t-fly<1100)camera.position.copy(controls.target).addScaledVector(new T.Vector3(-385,257,295),1+.57*(1-(t-fly)/1100)**3)
 controls.update(dt)}

@@ -5,7 +5,7 @@
 <section><small id="readout">800 M × 800 M</small><h1>Lower Manhattan</h1>
 <div class="tabs" id="modes"><button class="active">Sea rise</button><button>Cloudburst</button><button>Breach</button></div>
 <div id="sea"><label>Sea level rise <b id="value">7.0 m</b></label><input aria-label="Sea level rise" id="level" type="range" min="0" max="10" step=".1" value="7"></div>
-<p id="hint"></p><div class="row"><div class="tabs" id="cams"><button class="active">Orbit</button><button>Walk</button></div><button id="reset" aria-label="Restart simulation">↻</button><button id="pause" aria-label="Pause or resume">Ⅱ</button></div>
+<p id="hint"></p><div class="row">☀ <input id="hour" aria-label="Hour" type="range" min="5" max="21" value="17"><span id="clock">17:00</span></div><div class="row"><div class="tabs" id="cams"><button class="active">Orbit</button><button>Walk</button></div><button id="reset" aria-label="Restart simulation">↻</button><button id="pause" aria-label="Pause or resume">Ⅱ</button></div>
 </section><aside hidden></aside>
 <footer>Illustration, not a flood forecast. Ignores drains, sea walls, and tides. <span><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · OpenFreeMap · OpenMapTiles · AWS Terrain Tiles</span></footer>
 <script type=module src="./main.js"></script></html>
